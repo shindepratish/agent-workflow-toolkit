@@ -22,7 +22,7 @@ This is a deliberately narrow workflow building block, not a full agent framewor
 
 ## Quick start
 
-Requires Python 3.10 or newer. CI currently tests Python 3.10–3.13 on Ubuntu.
+Requires Python 3.10 or newer. The CI matrix targets Python 3.10–3.13 on Ubuntu and 3.12 on macOS and Windows.
 
 ```sh
 git clone https://github.com/shindepratish/agent-workflow-toolkit.git
@@ -34,7 +34,7 @@ python examples/basic_workflow.py
 python -m pytest
 ```
 
-On Windows PowerShell, activate the environment with `.venv\Scripts\Activate.ps1`. Windows and macOS compatibility are not yet covered by CI.
+On Windows PowerShell, activate the environment with `.venv\Scripts\Activate.ps1`.
 
 ```python
 from agent_workflow import Task, Workflow
@@ -57,6 +57,28 @@ flowchart LR
     B -.-> E[Optional execution report]
     C -.-> E
 ```
+
+## Try a simulated support assistant
+
+After setup, run `python examples/mock_support.py`. The workflow classifies a
+synthetic request, calls a deterministic mock provider and validates its reply.
+The invoice request succeeds. The general request gets a malformed response,
+so the example prints a human support fallback. Compare the JSON reports to
+see which task failed. This runs offline and measures no model performance.
+
+## Check distributions
+
+In a Python 3.12 development environment, run these commands from the project root.
+
+```sh
+python -m pip install build
+python scripts/check_dist.py
+```
+
+The check builds a source archive and wheel, then installs each in its own
+temporary environment outside the checkout. It checks imports, metadata,
+the MIT license and a tracked workflow. Build tools and pytest are only
+needed for development. The toolkit has no external runtime dependencies.
 
 ## Execution tracking
 
@@ -114,7 +136,7 @@ Please submit work that genuinely improves the project, not duplicate or artific
 
 Implemented: synchronous sequential execution, error propagation, optional in-memory execution reports and JSON export of a report.
 
-Proposed, not implemented: wider compatibility testing, retry policies, async execution, persistence, branching and model adapters. See [open issues](https://github.com/shindepratish/agent-workflow-toolkit/issues) for current priorities. New capabilities should be justified by concrete developer needs.
+Proposed, not implemented: retry policies, async execution, persistence, branching and model adapters. See [open issues](https://github.com/shindepratish/agent-workflow-toolkit/issues) for current priorities. New capabilities should be justified by concrete developer needs.
 
 The synchronous runner is intended only for synchronous tasks. Do not use untrusted task functions. See [architecture](docs/architecture.md) for implementation details and [security policy](SECURITY.md) for reporting and limitations.
 
