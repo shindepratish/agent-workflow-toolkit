@@ -1,5 +1,6 @@
 """Named, synchronous units of work."""
 
+import inspect
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -19,4 +20,13 @@ class Task:
             raise TypeError("Task function must be callable")
 
     def run(self, value: Any) -> Any:
-        return self.function(value)
+        result = self.function(value)
+        if inspect.isawaitable(result):
+            # By contract, only unstarted native coroutines transfer to us.
+            if (
+                inspect.iscoroutine(result)
+                and inspect.getcoroutinestate(result) == inspect.CORO_CREATED
+            ):
+                result.close()
+            raise TypeError("Tasks must be synchronous and cannot return awaitables")
+        return result

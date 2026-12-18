@@ -1,3 +1,6 @@
+import asyncio
+import inspect
+
 import pytest
 
 from agent_workflow import Task, TaskExecutionError, Workflow
@@ -100,3 +103,84 @@ def test_workflow_can_be_reused_after_failure():
         workflow.run(-1)
 
     assert workflow.run(4) == 8
+
+
+@pytest.mark.parametrize("tracked", [False, True])
+def test_awaitable_result_stops_workflow(tracked):
+    visited = []
+
+    async def async_task(value):
+        visited.append(value)
+
+    class AsyncCallable:
+        async def __call__(self, value):
+            visited.append(value)
+
+    coroutine = async_task(1)
+    try:
+        for function in (async_task, AsyncCallable(), lambda value: coroutine):
+            workflow = Workflow([
+                Task("async", function),
+                Task("later", visited.append),
+            ])
+            run = workflow.run_with_report if tracked else workflow.run
+            with pytest.raises(TaskExecutionError) as caught:
+                run(1)
+            error = caught.value
+            assert error.task_name == "async"
+            assert isinstance(error.__cause__, TypeError)
+            assert "synchronous" in str(error.__cause__)
+            assert visited == []
+            if tracked:
+                assert error.report.status == "failed"
+                failed, skipped = error.report.tasks
+                assert (failed.status, failed.error_type) == ("failed", "TypeError")
+                assert skipped.status == "skipped"
+            else:
+                assert error.report is None
+        assert inspect.getcoroutinestate(coroutine) == inspect.CORO_CLOSED
+    finally:
+        coroutine.close()
+
+
+def test_rejecting_a_future_leaves_it_pending():
+    loop = asyncio.new_event_loop()
+    try:
+        future = loop.create_future()
+        with pytest.raises(TypeError, match="synchronous"):
+            Task("future", lambda value: future).run(None)
+        assert not future.done()
+    finally:
+        loop.close()
+
+
+def test_custom_awaitable_is_rejected_without_awaiting_or_closing():
+    class Awaitable:
+        def __await__(self):
+            pytest.fail("the runner must not await the result")
+
+        def close(self):
+            pytest.fail("the runner must not close a caller-owned awaitable")
+
+    with pytest.raises(TypeError, match="synchronous"):
+        Task("custom", lambda value: Awaitable()).run(None)
+
+
+def test_suspended_coroutine_remains_owned_by_the_caller():
+    class Pause:
+        def __await__(self):
+            yield
+
+    async def work():
+        await Pause()
+
+    coroutine = work()
+    try:
+        coroutine.send(None)
+        assert inspect.getcoroutinestate(coroutine) == inspect.CORO_SUSPENDED
+        with pytest.raises(TypeError, match="synchronous"):
+            Task("suspended", lambda value: coroutine).run(None)
+        assert inspect.getcoroutinestate(coroutine) == inspect.CORO_SUSPENDED
+    finally:
+        coroutine.close()
+    assert inspect.getcoroutinestate(coroutine) == inspect.CORO_CLOSED
